@@ -103,7 +103,7 @@ class MacroNameCompletionProvider implements vscode.CompletionItemProvider {
 			return;
 		}
 
-		return macros.map(macro => {
+		return macros.map((macro: MacroDoc) => {
 			const item = new vscode.CompletionItem(macro.name, vscode.CompletionItemKind.Function);
 			item.detail = `macro ${macro.name}`;
 
@@ -173,12 +173,30 @@ class ParameterNameCompletionProvider implements vscode.CompletionItemProvider {
 		// Filter params that match what's being typed
 		const used = new Set(call.usedParams);
 		return macro.params
-			.filter(p => !used.has(p.name))
-			.filter(p => !currentWord || p.name.toLowerCase().includes(currentWord.toLowerCase()))
-			.map(param => {
+			.filter((p: MacroParam) => !used.has(p.name))
+			.filter((p: MacroParam) => !currentWord || p.name.toLowerCase().includes(currentWord.toLowerCase()))
+			.map((param: MacroParam) => {
 				const item = new vscode.CompletionItem(param.name, vscode.CompletionItemKind.Property);
-				item.detail = param.type ?? 'parameter';
 
+				// Build detail line with type and description
+				const detailParts: string[] = [];
+				if (param.type) {
+					detailParts.push(param.type);
+				}
+				if (param.description) {
+					detailParts.push(param.description);
+				}
+				item.detail = detailParts.length > 0 ? detailParts.join(' - ') : 'parameter';
+
+				// Add label with description for inline display
+				if (param.description) {
+					item.label = {
+						label: param.name,
+						description: param.description
+					};
+				}
+
+				// Build documentation markdown
 				const md = new vscode.MarkdownString();
 				md.appendMarkdown(`**${param.name}**`);
 				if (param.type) {
@@ -213,15 +231,19 @@ class MacroHoverProvider implements vscode.HoverProvider {
 		}
 
 		const macros = await loadMacrosForImport(targetImport.importPath, document.uri);
-		const macro = macros?.find(m => m.name === call.macroName);
+		const macro = macros?.find((m: MacroDoc) => m.name === call.macroName);
 		if (!macro) {
+			console.log(`[Hover] Could not find macro '${call.macroName}' in import '${targetImport.importPath}'`);
+			console.log(`[Hover] Available macros:`, macros?.map((m: MacroDoc) => m.name));
 			return;
 		}
+
+		console.log(`[Hover] Found macro '${macro.name}' with description: ${macro.description?.substring(0, 50)}...`);
 
 		// Check if cursor is on a specific parameter name
 		const paramName = getParameterAtPosition(document, position);
 		if (paramName) {
-			const param = macro.params.find(p => p.name === paramName);
+			const param = macro.params.find((p: MacroParam) => p.name === paramName);
 			if (param) {
 				// Show only this parameter's documentation
 				const md = new vscode.MarkdownString();
@@ -329,30 +351,74 @@ function extractCallContext(
 ): { alias: string; macroName: string; usedParams: string[] } | undefined {
 	const text = document.getText();
 	const cursorOffset = document.offsetAt(position);
-	const before = text.slice(0, cursorOffset);
 
-	// Try to find macro call pattern (alias.macroName)
-	const wordRange = document.getWordRangeAtPosition(position, /(\w+)\.(\w+)/);
+	// Get the full word range at cursor to handle hover in the middle of a word
+	const wordRange = document.getWordRangeAtPosition(position);
+	let searchText = text.slice(0, cursorOffset);
+
+	// If cursor is in the middle of a word, extend search text to include full word
 	if (wordRange) {
-		const match = document.getText(wordRange).match(/(\w+)\.(\w+)/);
-		if (match) {
-			return { alias: match[1], macroName: match[2], usedParams: [] };
+		const wordEndOffset = document.offsetAt(wordRange.end);
+		if (wordEndOffset > cursorOffset) {
+			searchText = text.slice(0, wordEndOffset);
 		}
 	}
 
-	// Otherwise look for call with parentheses
-	const openParen = before.lastIndexOf('(');
-	if (openParen === -1) {
+	// Look for all alias.macroName patterns before cursor (including full word)
+	const allMatches = Array.from(searchText.matchAll(/(\w+)\.(\w+)/g));
+	if (allMatches.length === 0) {
 		return;
 	}
-	const callPrefix = before.slice(0, openParen);
-	const callMatch = callPrefix.match(/(\w+)\.(\w+)\s*$/);
-	if (!callMatch) {
+
+	// Filter out file paths (those with quotes or slashes before them)
+	const validMatches = allMatches.filter(match => {
+		const index = match.index!;
+		const charBefore = index > 0 ? searchText[index - 1] : ' ';
+		const afterPattern = searchText.slice(index + match[0].length, index + match[0].length + 1);
+
+		// Exclude if preceded by quote or slash (file path)
+		if (charBefore === '"' || charBefore === "'" || charBefore === '/') {
+			return false;
+		}
+		// Exclude if followed by another dot (like test.njk.backup)
+		if (afterPattern === '.') {
+			return false;
+		}
+		return true;
+	});
+
+	if (validMatches.length === 0) {
 		return;
 	}
-	const argsText = before.slice(openParen + 1);
-	const usedParams = Array.from(argsText.matchAll(/(\w+)\s*=/g)).map(m => m[1]);
-	return { alias: callMatch[1], macroName: callMatch[2], usedParams };
+
+	const lastMatch = validMatches[validMatches.length - 1];
+	const alias = lastMatch[1];
+	const macroName = lastMatch[2];
+
+	console.log(`[extractCallContext] Found: ${alias}.${macroName} at position ${position.line}:${position.character}`);
+
+	// Check if there's a parenthesis after the macro name to get used params
+	const afterMatch = searchText.slice(lastMatch.index! + lastMatch[0].length);
+	const openParenMatch = afterMatch.match(/^\s*\(/);
+
+	if (openParenMatch) {
+		// Find used parameters using original text from cursor
+		const before = text.slice(0, cursorOffset);
+		const openParen = before.lastIndexOf('(');
+		if (openParen !== -1) {
+			const insideParens = before.slice(openParen + 1);
+			const usedParams = insideParens
+				.split(',')
+				.map(p => p.trim().split('=')[0].trim())
+				.filter(Boolean);
+
+			console.log(`[extractCallContext] Inside parentheses, used params:`, usedParams);
+			return { alias, macroName, usedParams };
+		}
+	}
+
+	console.log(`[extractCallContext] Not inside parentheses`);
+	return { alias, macroName, usedParams: [] };
 }
 
 async function loadMacrosForImport(importPath: string, from: vscode.Uri): Promise<MacroDoc[] | undefined> {
@@ -447,18 +513,28 @@ function parseParams(raw: string): MacroParam[] {
 
 function findDocblock(text: string, macroStart: number): { description?: string; params: MacroParam[] } {
 	const leading = text.slice(0, macroStart);
-	// Find the LAST comment block immediately before the macro (non-greedy, anchored to end)
-	const docMatch = /{#-?([\s\S]*?)-?#}\s*$/.exec(leading);
-	if (!docMatch) {
+
+	// Find all comment blocks
+	const commentMatches = Array.from(leading.matchAll(/{#-?([\s\S]*?)-?#}/g));
+	if (commentMatches.length === 0) {
 		return { params: [] };
 	}
 
-	const commentContent = docMatch[1];
+	// Get the last comment block (closest to the macro)
+	const lastComment = commentMatches[commentMatches.length - 1];
+	const commentStart = lastComment.index!;
+	const commentEnd = commentStart + lastComment[0].length;
 
-	// Stop at macro definition or endmacro tags
-	const cleanedContent = commentContent.split(/{%\s*(macro|endmacro)/)[0];
+	// Check if there's any macro/endmacro between this comment and our macro
+	const betweenCommentAndMacro = leading.slice(commentEnd, macroStart);
+	const hasMacroTagsBetween = /{%\s*(macro|endmacro)/.test(betweenCommentAndMacro);
 
-	return parseDocblock(cleanedContent);
+	// If there are macro tags between the comment and our macro, this comment is not for our macro
+	if (hasMacroTagsBetween) {
+		return { params: [] };
+	}
+
+	return parseDocblock(lastComment[1]);
 }
 
 function parseDocblock(raw: string): { description?: string; params: MacroParam[] } {
