@@ -655,6 +655,9 @@ async function validateDocument(document: vscode.TextDocument) {
 	const text = document.getText();
 	const imports = parseImports(document);
 
+	// Track which aliases are used
+	const usedAliases = new Set<string>();
+
 	// Find all macro calls in the document
 	const callPattern = /(\w+)\.(\w+)\s*\((.*?)\)/gs;
 	let match: RegExpExecArray | null;
@@ -676,6 +679,9 @@ async function validateDocument(document: vscode.TextDocument) {
 		if (!targetImport) {
 			continue;
 		}
+
+		// Mark this alias as used
+		usedAliases.add(alias);
 
 		// Load the macro definition
 		const macros = await loadMacrosForImport(targetImport.importPath, document.uri);
@@ -706,6 +712,31 @@ async function validateDocument(document: vscode.TextDocument) {
 					vscode.DiagnosticSeverity.Error
 				);
 				diagnostic.source = 'njk-intellisense';
+				diagnostics.push(diagnostic);
+			}
+		}
+	}
+
+	// Check for unused imports
+	for (const imp of imports) {
+		if (!usedAliases.has(imp.alias)) {
+			// Find the position of the entire import statement
+			const importPattern = new RegExp(`{%-?\\s*import\\s+["'][^"']+["']\\s+as\\s+${imp.alias}\\s*(?:with\\s+context)?\\s*-?%}`, 'g');
+			const importMatch = importPattern.exec(text);
+
+			if (importMatch) {
+				// Mark the entire import statement as unnecessary
+				const startPos = document.positionAt(importMatch.index);
+				const endPos = document.positionAt(importMatch.index + importMatch[0].length);
+				const range = new vscode.Range(startPos, endPos);
+
+				const diagnostic = new vscode.Diagnostic(
+					range,
+					`'${imp.alias}' is declared but its value is never read.`,
+					vscode.DiagnosticSeverity.Information
+				);
+				diagnostic.source = 'njk-intellisense';
+				diagnostic.tags = [vscode.DiagnosticTag.Unnecessary];
 				diagnostics.push(diagnostic);
 			}
 		}
