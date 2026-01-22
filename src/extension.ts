@@ -24,7 +24,6 @@ type ImportAlias = {
 };
 
 const macroCache = new Map<string, MacroDoc[]>();
-const requireFromWorkspace = createRequire(path.join(process.cwd(), 'package.json'));
 
 export async function activate(context: vscode.ExtensionContext) {
 	await indexWorkspaceMacros();
@@ -493,7 +492,17 @@ async function resolveImport(importPath: string, from: vscode.Uri): Promise<vsco
 			}
 			return vscode.Uri.file(candidate);
 		}
-		const resolved = requireFromWorkspace.resolve(importPath);
+		
+		// For node_modules imports, resolve from the workspace folder
+		const workspaceFolder = vscode.workspace.getWorkspaceFolder(from);
+		if (!workspaceFolder) {
+			console.warn(`No workspace folder found for ${from.fsPath}`);
+			return undefined;
+		}
+
+		// Create a require function relative to the workspace
+		const workspaceRequire = createRequire(path.join(workspaceFolder.uri.fsPath, 'package.json'));
+		const resolved = workspaceRequire.resolve(importPath);
 		return vscode.Uri.file(resolved);
 	} catch (error) {
 		console.warn(`Could not resolve import ${importPath}:`, error);
