@@ -261,12 +261,8 @@ class MacroHoverProvider implements vscode.HoverProvider {
 		const macros = await loadMacrosForImport(targetImport.importPath, document.uri);
 		const macro = macros?.find((m: MacroDoc) => m.name === call.macroName);
 		if (!macro) {
-			console.log(`[Hover] Could not find macro '${call.macroName}' in import '${targetImport.importPath}'`);
-			console.log(`[Hover] Available macros:`, macros?.map((m: MacroDoc) => m.name));
 			return;
 		}
-
-		console.log(`[Hover] Found macro '${macro.name}' with description: ${macro.description?.substring(0, 50)}...`);
 
 		// Check if cursor is on a specific parameter name
 		const paramName = getParameterAtPosition(document, position);
@@ -472,8 +468,6 @@ function extractCallContext(
 	const alias = lastMatch[1];
 	const macroName = lastMatch[2];
 
-	console.log(`[extractCallContext] Found: ${alias}.${macroName} at position ${position.line}:${position.character}`);
-
 	// Check if there's a parenthesis after the macro name to get used params
 	const afterMatch = searchText.slice(lastMatch.index! + lastMatch[0].length);
 	const openParenMatch = afterMatch.match(/^\s*\(/);
@@ -489,12 +483,10 @@ function extractCallContext(
 				.map(p => p.trim().split('=')[0].trim())
 				.filter(Boolean);
 
-			console.log(`[extractCallContext] Inside parentheses, used params:`, usedParams);
 			return { alias, macroName, usedParams };
 		}
 	}
 
-	console.log(`[extractCallContext] Not inside parentheses`);
 	return { alias, macroName, usedParams: [] };
 }
 
