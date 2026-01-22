@@ -1,19 +1,37 @@
 {
 	"name": "njk-intellisense",
 	"displayName": "Nunjucks Macro IntelliSense",
-	"description": "Nunjucks macro IntelliSense for params and docs",
-	"version": "0.0.1",
+	"description": "IntelliSense, validation, and navigation for Nunjucks macros with JSDoc-style documentation support",
+	"version": "1.0.0",
+	"publisher": "Richard van der Meer",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/RichardVanDerMeer/nunjucks-intellisense.git"
+	},
+	"bugs": {
+		"url": "https://github.com/RichardVanDerMeer/nunjucks-intellisense/issues"
+	},
+	"keywords": [
+		"nunjucks",
+		"njk",
+		"template",
+		"macro",
+		"intellisense",
+		"autocomplete",
+		"jsdoc"
+	],
 	"engines": {
 		"vscode": "^1.108.1"
 	},
 	"categories": [
-		"Other"
+		"Programming Languages",
+		"Linters"
 	],
 	"activationEvents": [
 		"onLanguage:njk",
 		"onLanguage:nunjucks",
-		"workspaceContains:**/*.njk",
-		"onCommand:njk-intellisense.refreshIndex"
+		"workspaceContains:**/*.njk"
 	],
 	"main": "./dist/extension.js",
 	"contributes": {
