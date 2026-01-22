@@ -73,6 +73,8 @@ export async function activate(context: vscode.ExtensionContext) {
 	);
 
 	context.subscriptions.push(vscode.languages.registerHoverProvider(selector, new MacroHoverProvider()));
+
+	context.subscriptions.push(vscode.languages.registerDefinitionProvider(selector, new MacroDefinitionProvider()));
 }
 
 export function deactivate() { }
@@ -281,6 +283,55 @@ class MacroHoverProvider implements vscode.HoverProvider {
 		md.supportHtml = false;
 		md.isTrusted = true;
 		return new vscode.Hover(md);
+	}
+}
+
+class MacroDefinitionProvider implements vscode.DefinitionProvider {
+	async provideDefinition(
+		document: vscode.TextDocument,
+		position: vscode.Position
+	): Promise<vscode.Location | undefined> {
+		const call = extractCallContext(document, position);
+		if (!call) {
+			return;
+		}
+
+		const imports = parseImports(document);
+		const targetImport = imports.find(i => i.alias === call.alias);
+		if (!targetImport) {
+			return;
+		}
+
+		// Resolve the import to get the file URI
+		const resolvedUri = await resolveImport(targetImport.importPath, document.uri);
+		if (!resolvedUri) {
+			return;
+		}
+
+		// Read the file and find the macro definition
+		try {
+			const data = await vscode.workspace.fs.readFile(resolvedUri);
+			const text = data.toString();
+
+			// Find the macro definition position
+			const macroRegex = new RegExp(`{%\\s*macro\\s+${call.macroName}\\s*\\(`, 'g');
+			const match = macroRegex.exec(text);
+
+			if (!match) {
+				return;
+			}
+
+			// Convert offset to Position
+			const lines = text.substring(0, match.index).split('\n');
+			const line = lines.length - 1;
+			const character = lines[lines.length - 1].length;
+			const pos = new vscode.Position(line, character);
+
+			return new vscode.Location(resolvedUri, pos);
+		} catch (error) {
+			console.warn(`Failed to read file ${resolvedUri.fsPath}:`, error);
+			return undefined;
+		}
 	}
 }
 
