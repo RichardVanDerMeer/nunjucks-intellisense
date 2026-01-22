@@ -218,6 +218,30 @@ class MacroHoverProvider implements vscode.HoverProvider {
 			return;
 		}
 
+		// Check if cursor is on a specific parameter name
+		const paramName = getParameterAtPosition(document, position);
+		if (paramName) {
+			const param = macro.params.find(p => p.name === paramName);
+			if (param) {
+				// Show only this parameter's documentation
+				const md = new vscode.MarkdownString();
+				md.appendMarkdown(`**${param.name}**`);
+				if (param.type) {
+					md.appendMarkdown(` \`{${param.type}}\``);
+				}
+				if (param.description) {
+					md.appendMarkdown(`\n\n${param.description}`);
+				}
+				if (param.defaultValue) {
+					md.appendMarkdown(`\n\n*Default:* \`${param.defaultValue}\``);
+				}
+				md.supportHtml = false;
+				md.isTrusted = true;
+				return new vscode.Hover(md);
+			}
+		}
+
+		// Show full macro documentation
 		const md = new vscode.MarkdownString();
 		md.appendMarkdown(`**${macro.name}**`);
 		if (macro.description) {
@@ -247,6 +271,56 @@ function parseImports(document: vscode.TextDocument): ImportAlias[] {
 		results.push({ alias: match[2], importPath: match[1] });
 	}
 	return results;
+}
+
+function getParameterAtPosition(document: vscode.TextDocument, position: vscode.Position): string | undefined {
+	// Get the word at the cursor position
+	const wordRange = document.getWordRangeAtPosition(position, /\w+/);
+	if (!wordRange) {
+		return;
+	}
+
+	const word = document.getText(wordRange);
+	const text = document.getText();
+	const offset = document.offsetAt(wordRange.start);
+	const before = text.slice(0, offset);
+
+	// Check if we're inside parentheses
+	const lastOpen = before.lastIndexOf('(');
+	const lastClose = before.lastIndexOf(')');
+	if (lastOpen === -1 || lastOpen < lastClose) {
+		return;
+	}
+
+	// Make sure we're not on the macro name itself (which comes before the '(')
+	const betweenOpenAndWord = before.slice(lastOpen + 1);
+	if (betweenOpenAndWord.trim() === '' && !text.slice(offset + word.length).trimStart().startsWith('=')) {
+		// We might be right after the '(' but this could still be the macro name check
+		// Only return if there's actually content suggesting this is a param
+		return;
+	}
+
+	// Check if this word looks like a parameter name (before an '=' or preceded by ',' or whitespace after '(')
+	const afterWord = text.slice(offset + word.length).trimStart();
+	const beforeWordInCall = before.slice(lastOpen + 1).trimEnd();
+
+	// Parameter if followed by '='
+	if (afterWord.startsWith('=')) {
+		return word;
+	}
+
+	// Or preceded by ',' (subsequent params)
+	if (beforeWordInCall.endsWith(',')) {
+		return word;
+	}
+
+	// Or it's the first param after '(' and followed by '='
+	const sinceOpen = before.slice(lastOpen + 1).trim();
+	if (sinceOpen.endsWith(word) && afterWord.startsWith('=')) {
+		return word;
+	}
+
+	return;
 }
 
 function extractCallContext(
@@ -373,11 +447,18 @@ function parseParams(raw: string): MacroParam[] {
 
 function findDocblock(text: string, macroStart: number): { description?: string; params: MacroParam[] } {
 	const leading = text.slice(0, macroStart);
+	// Find the LAST comment block immediately before the macro (non-greedy, anchored to end)
 	const docMatch = /{#-?([\s\S]*?)-?#}\s*$/.exec(leading);
 	if (!docMatch) {
 		return { params: [] };
 	}
-	return parseDocblock(docMatch[1]);
+
+	const commentContent = docMatch[1];
+
+	// Stop at macro definition or endmacro tags
+	const cleanedContent = commentContent.split(/{%\s*(macro|endmacro)/)[0];
+
+	return parseDocblock(cleanedContent);
 }
 
 function parseDocblock(raw: string): { description?: string; params: MacroParam[] } {
