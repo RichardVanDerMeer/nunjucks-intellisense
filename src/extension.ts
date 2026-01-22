@@ -24,6 +24,7 @@ type ImportAlias = {
 };
 
 const macroCache = new Map<string, MacroDoc[]>();
+const diagnosticCollection = vscode.languages.createDiagnosticCollection('njk-macros');
 
 export async function activate(context: vscode.ExtensionContext) {
 	await indexWorkspaceMacros();
@@ -39,9 +40,35 @@ export async function activate(context: vscode.ExtensionContext) {
 		vscode.workspace.onDidSaveTextDocument(doc => {
 			if (doc.fileName.endsWith('.njk')) {
 				refreshMacroFile(doc.uri);
+				validateDocument(doc);
 			}
 		})
 	);
+
+	// Validate open documents when changed
+	context.subscriptions.push(
+		vscode.workspace.onDidChangeTextDocument(event => {
+			if (event.document.fileName.endsWith('.njk')) {
+				validateDocument(event.document);
+			}
+		})
+	);
+
+	// Validate all open documents on startup
+	vscode.workspace.textDocuments.forEach(doc => {
+		if (doc.fileName.endsWith('.njk')) {
+			validateDocument(doc);
+		}
+	});
+
+	// Clear diagnostics when document is closed
+	context.subscriptions.push(
+		vscode.workspace.onDidCloseTextDocument(doc => {
+			diagnosticCollection.delete(doc.uri);
+		})
+	);
+
+	context.subscriptions.push(diagnosticCollection);
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand('njk-intellisense.refreshIndex', async () => {
@@ -492,7 +519,7 @@ async function resolveImport(importPath: string, from: vscode.Uri): Promise<vsco
 			}
 			return vscode.Uri.file(candidate);
 		}
-		
+
 		// For node_modules imports, resolve from the workspace folder
 		const workspaceFolder = vscode.workspace.getWorkspaceFolder(from);
 		if (!workspaceFolder) {
@@ -629,4 +656,68 @@ function mergeParamDocs(parsed: MacroParam[], docParams: MacroParam[]): MacroPar
 			defaultValue: p.defaultValue
 		};
 	});
+}
+
+async function validateDocument(document: vscode.TextDocument) {
+	const diagnostics: vscode.Diagnostic[] = [];
+	const text = document.getText();
+	const imports = parseImports(document);
+
+	// Find all macro calls in the document
+	const callPattern = /(\w+)\.(\w+)\s*\((.*?)\)/gs;
+	let match: RegExpExecArray | null;
+
+	while ((match = callPattern.exec(text))) {
+		const alias = match[1];
+		const macroName = match[2];
+		const paramsText = match[3];
+		const callStart = match.index;
+
+		// Check if this looks like a file path
+		const charBefore = callStart > 0 ? text[callStart - 1] : ' ';
+		if (charBefore === '"' || charBefore === "'" || charBefore === '/') {
+			continue;
+		}
+
+		// Find the import for this alias
+		const targetImport = imports.find(i => i.alias === alias);
+		if (!targetImport) {
+			continue;
+		}
+
+		// Load the macro definition
+		const macros = await loadMacrosForImport(targetImport.importPath, document.uri);
+		const macro = macros?.find((m: MacroDoc) => m.name === macroName);
+		if (!macro) {
+			continue;
+		}
+
+		// Parse the parameters in the call
+		const validParamNames = new Set(macro.params.map(p => p.name));
+
+		// Split parameters by comma, but respect nested parentheses
+		const paramMatches = paramsText.matchAll(/(\w+)\s*=/g);
+
+		for (const paramMatch of paramMatches) {
+			const paramName = paramMatch[1];
+
+			if (!validParamNames.has(paramName)) {
+				// Calculate the position of this parameter
+				const paramOffset = callStart + match[0].indexOf(paramsText) + paramMatch.index!;
+				const startPos = document.positionAt(paramOffset);
+				const endPos = document.positionAt(paramOffset + paramName.length);
+				const range = new vscode.Range(startPos, endPos);
+
+				const diagnostic = new vscode.Diagnostic(
+					range,
+					`Unknown parameter '${paramName}' for macro '${macroName}'. Available parameters: ${Array.from(validParamNames).join(', ')}`,
+					vscode.DiagnosticSeverity.Error
+				);
+				diagnostic.source = 'njk-intellisense';
+				diagnostics.push(diagnostic);
+			}
+		}
+	}
+
+	diagnosticCollection.set(document.uri, diagnostics);
 }
