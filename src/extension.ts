@@ -438,65 +438,107 @@ function extractCallContext(
 	}
 
 	// Look for all alias.macroName( patterns before cursor
-	const allMatches = Array.from(searchText.matchAll(/(\w+)\.(\w+)\s*\(/g));
-	if (allMatches.length === 0) {
-		return;
-	}
+	const callMatches = Array.from(searchText.matchAll(/(\w+)\.(\w+)\s*\(/g));
+	
+	// Also look for alias.macroName without parenthesis (for hover before typing '(')
+	const nameMatches = Array.from(searchText.matchAll(/(\w+)\.(\w+)/g));
 
 	// Filter out file paths (those with quotes or slashes before them)
-	const validMatches = allMatches.filter(match => {
+	const filterFilePaths = (match: RegExpExecArray) => {
 		const index = match.index!;
 		const charBefore = index > 0 ? searchText[index - 1] : ' ';
+		const afterPattern = searchText.slice(index + match[0].length, index + match[0].length + 1);
 
 		// Exclude if preceded by quote or slash (file path)
 		if (charBefore === '"' || charBefore === "'" || charBefore === '/') {
 			return false;
 		}
+		// Exclude if followed by another dot (like test.njk.backup)
+		if (afterPattern === '.') {
+			return false;
+		}
 		return true;
-	});
+	};
 
-	if (validMatches.length === 0) {
-		return;
-	}
+	const validCallMatches = callMatches.filter(filterFilePaths);
+	const validNameMatches = nameMatches.filter(filterFilePaths);
 
-	// Find the innermost open macro call by tracking parentheses depth
-	// We need to find which macro call's parentheses we're actually inside
-	let bestMatch: RegExpExecArray | undefined;
-	let bestOpenParenOffset = -1;
-
-	for (const match of validMatches) {
-		const matchEnd = match.index! + match[0].length; // Points to char after '('
-		const openParenOffset = matchEnd - 1; // Position of the '('
-
-		// Find the matching closing paren for this macro call
-		const closingParenOffset = findClosingParen(searchText, openParenOffset);
-
-		// Check if cursor is inside this macro call
-		if (closingParenOffset === -1 || cursorOffset <= closingParenOffset) {
-			// Cursor is inside this call (or call is not closed yet)
-			// Keep track of the innermost (latest) one
-			if (openParenOffset > bestOpenParenOffset) {
-				bestMatch = match;
-				bestOpenParenOffset = openParenOffset;
+	// First priority: Check if cursor is directly on a macro name (for hover)
+	// This ensures hovering over nested macros shows the correct one, not the parent
+	if (validNameMatches.length > 0) {
+		const lastMatch = validNameMatches[validNameMatches.length - 1];
+		const macroNameStart = lastMatch.index! + lastMatch[1].length + 1; // After "alias."
+		const macroNameEnd = macroNameStart + lastMatch[2].length;
+		
+		// Check if cursor is on this specific macro name
+		if (cursorOffset >= lastMatch.index! && cursorOffset <= macroNameEnd) {
+			const alias = lastMatch[1];
+			const macroName = lastMatch[2];
+			
+			// If this macro has a call with parameters, extract them
+			const correspondingCall = validCallMatches.find(
+				call => call.index === lastMatch.index && call[1] === alias && call[2] === macroName
+			);
+			
+			if (correspondingCall) {
+				const matchEnd = correspondingCall.index! + correspondingCall[0].length;
+				const openParenOffset = matchEnd - 1;
+				const insideParens = searchText.slice(openParenOffset + 1);
+				const topLevelParams = extractTopLevelParams(insideParens);
+				const usedParams = topLevelParams.map(p => p.name);
+				return { alias, macroName, usedParams };
 			}
+			
+			return { alias, macroName, usedParams: [] };
 		}
 	}
 
-	if (!bestMatch) {
-		return;
+	// Second priority: Find which macro call's parameters we're inside
+	// This is for completion/hover when cursor is in the parameter list
+	if (validCallMatches.length > 0) {
+		// Find the innermost open macro call by tracking parentheses depth
+		let bestMatch: RegExpExecArray | undefined;
+		let bestOpenParenOffset = -1;
+
+		for (const match of validCallMatches) {
+			const matchEnd = match.index! + match[0].length; // Points to char after '('
+			const openParenOffset = matchEnd - 1; // Position of the '('
+			
+			// Only consider this call if cursor is after the opening paren
+			if (cursorOffset <= openParenOffset) {
+				continue;
+			}
+
+			// Find the matching closing paren for this macro call
+			const closingParenOffset = findClosingParen(searchText, openParenOffset);
+
+			// Check if cursor is inside this macro call's parameters
+			if (closingParenOffset === -1 || cursorOffset <= closingParenOffset) {
+				// Cursor is inside this call (or call is not closed yet)
+				// Keep track of the innermost (latest) one
+				if (openParenOffset > bestOpenParenOffset) {
+					bestMatch = match;
+					bestOpenParenOffset = openParenOffset;
+				}
+			}
+		}
+
+		if (bestMatch) {
+			const alias = bestMatch[1];
+			const macroName = bestMatch[2];
+
+			// Extract used parameters from the opening paren of the best match to cursor
+			const insideParens = searchText.slice(bestOpenParenOffset + 1);
+
+			// Parse top-level parameters only (not from nested calls)
+			const topLevelParams = extractTopLevelParams(insideParens);
+			const usedParams = topLevelParams.map(p => p.name);
+
+			return { alias, macroName, usedParams };
+		}
 	}
 
-	const alias = bestMatch[1];
-	const macroName = bestMatch[2];
-
-	// Extract used parameters from the opening paren of the best match to cursor
-	const insideParens = searchText.slice(bestOpenParenOffset + 1);
-
-	// Parse top-level parameters only (not from nested calls)
-	const topLevelParams = extractTopLevelParams(insideParens);
-	const usedParams = topLevelParams.map(p => p.name);
-
-	return { alias, macroName, usedParams };
+	return undefined;
 }
 
 /**
