@@ -1,0 +1,10 @@
+{% import "src/test/fixtures/band.njk" as test %}
+
+{{ test.band(
+	classes = "band--spacing",
+	content = test.image(
+		imageSrc = base + "/assets/images/library/pdca.jpg",
+		link = '#',
+		caption = 'Test caption'
+	)
+) }}

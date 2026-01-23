@@ -437,8 +437,8 @@ function extractCallContext(
 		}
 	}
 
-	// Look for all alias.macroName patterns before cursor (including full word)
-	const allMatches = Array.from(searchText.matchAll(/(\w+)\.(\w+)/g));
+	// Look for all alias.macroName( patterns before cursor
+	const allMatches = Array.from(searchText.matchAll(/(\w+)\.(\w+)\s*\(/g));
 	if (allMatches.length === 0) {
 		return;
 	}
@@ -447,14 +447,9 @@ function extractCallContext(
 	const validMatches = allMatches.filter(match => {
 		const index = match.index!;
 		const charBefore = index > 0 ? searchText[index - 1] : ' ';
-		const afterPattern = searchText.slice(index + match[0].length, index + match[0].length + 1);
 
 		// Exclude if preceded by quote or slash (file path)
 		if (charBefore === '"' || charBefore === "'" || charBefore === '/') {
-			return false;
-		}
-		// Exclude if followed by another dot (like test.njk.backup)
-		if (afterPattern === '.') {
 			return false;
 		}
 		return true;
@@ -464,30 +459,67 @@ function extractCallContext(
 		return;
 	}
 
-	const lastMatch = validMatches[validMatches.length - 1];
-	const alias = lastMatch[1];
-	const macroName = lastMatch[2];
+	// Find the innermost open macro call by tracking parentheses depth
+	// We need to find which macro call's parentheses we're actually inside
+	let bestMatch: RegExpExecArray | undefined;
+	let bestOpenParenOffset = -1;
 
-	// Check if there's a parenthesis after the macro name to get used params
-	const afterMatch = searchText.slice(lastMatch.index! + lastMatch[0].length);
-	const openParenMatch = afterMatch.match(/^\s*\(/);
+	for (const match of validMatches) {
+		const matchEnd = match.index! + match[0].length; // Points to char after '('
+		const openParenOffset = matchEnd - 1; // Position of the '('
 
-	if (openParenMatch) {
-		// Find used parameters using original text from cursor
-		const before = text.slice(0, cursorOffset);
-		const openParen = before.lastIndexOf('(');
-		if (openParen !== -1) {
-			const insideParens = before.slice(openParen + 1);
-			const usedParams = insideParens
-				.split(',')
-				.map(p => p.trim().split('=')[0].trim())
-				.filter(Boolean);
+		// Find the matching closing paren for this macro call
+		const closingParenOffset = findClosingParen(searchText, openParenOffset);
 
-			return { alias, macroName, usedParams };
+		// Check if cursor is inside this macro call
+		if (closingParenOffset === -1 || cursorOffset <= closingParenOffset) {
+			// Cursor is inside this call (or call is not closed yet)
+			// Keep track of the innermost (latest) one
+			if (openParenOffset > bestOpenParenOffset) {
+				bestMatch = match;
+				bestOpenParenOffset = openParenOffset;
+			}
 		}
 	}
 
-	return { alias, macroName, usedParams: [] };
+	if (!bestMatch) {
+		return;
+	}
+
+	const alias = bestMatch[1];
+	const macroName = bestMatch[2];
+
+	// Extract used parameters from the opening paren of the best match to cursor
+	const insideParens = searchText.slice(bestOpenParenOffset + 1);
+
+	// Parse top-level parameters only (not from nested calls)
+	const topLevelParams = extractTopLevelParams(insideParens);
+	const usedParams = topLevelParams.map(p => p.name);
+
+	return { alias, macroName, usedParams };
+}
+
+/**
+ * Finds the offset of the closing parenthesis that matches the opening one at startOffset.
+ * Returns -1 if no matching closing paren is found.
+ */
+function findClosingParen(text: string, openParenOffset: number): number {
+	let depth = 0;
+
+	for (let i = openParenOffset; i < text.length; i++) {
+		const char = text[i];
+
+		if (char === '(') {
+			depth++;
+		} else if (char === ')') {
+			depth--;
+			if (depth === 0) {
+				return i;
+			}
+		}
+	}
+
+	return -1; // No matching closing paren
 }
 
 async function loadMacrosForImport(importPath: string, from: vscode.Uri): Promise<MacroDoc[] | undefined> {
@@ -650,6 +682,72 @@ function mergeParamDocs(parsed: MacroParam[], docParams: MacroParam[]): MacroPar
 	});
 }
 
+/**
+ * Finds all matching parentheses pairs in text starting at an offset.
+ * Returns the content between the matching parentheses (excluding the parentheses themselves).
+ */
+function findMatchingParentheses(text: string, startOffset: number): string | undefined {
+	let depth = 0;
+	let startContent = -1;
+
+	for (let i = startOffset; i < text.length; i++) {
+		const char = text[i];
+
+		if (char === '(') {
+			depth++;
+			if (depth === 1) {
+				startContent = i + 1; // Start after the opening paren
+			}
+		} else if (char === ')') {
+			depth--;
+			if (depth === 0) {
+				return text.slice(startContent, i);
+			}
+			if (depth < 0) {
+				return undefined; // Unmatched closing paren
+			}
+		}
+	}
+
+	return undefined; // No matching closing paren found
+}
+
+/**
+ * Extracts top-level parameter names from a parameter string, ignoring nested macro calls.
+ * Returns an array of {name, offset} where offset is relative to the start of paramsText.
+ */
+function extractTopLevelParams(paramsText: string): Array<{ name: string; offset: number }> {
+	const params: Array<{ name: string; offset: number }> = [];
+	let depth = 0;
+	let i = 0;
+
+	while (i < paramsText.length) {
+		const char = paramsText[i];
+
+		if (char === '(') {
+			depth++;
+		} else if (char === ')') {
+			depth--;
+		} else if (depth === 0) {
+			// Only look for parameters at depth 0 (top level)
+			const remaining = paramsText.slice(i);
+			const match = remaining.match(/^(\w+)\s*=/);
+			if (match) {
+				params.push({
+					name: match[1],
+					offset: i
+				});
+				// Skip past the parameter name
+				i += match[0].length - 1; // -1 because we'll increment at the end
+			}
+		}
+
+		i++;
+	}
+
+	return params;
+}
+
 async function validateDocument(document: vscode.TextDocument) {
 	const diagnostics: vscode.Diagnostic[] = [];
 	const text = document.getText();
@@ -658,15 +756,15 @@ async function validateDocument(document: vscode.TextDocument) {
 	// Track which aliases are used
 	const usedAliases = new Set<string>();
 
-	// Find all macro calls in the document
-	const callPattern = /(\w+)\.(\w+)\s*\((.*?)\)/gs;
+	// Find all macro calls in the document - now with support for nested calls
+	const callPattern = /(\w+)\.(\w+)\s*\(/g;
 	let match: RegExpExecArray | null;
 
 	while ((match = callPattern.exec(text))) {
 		const alias = match[1];
 		const macroName = match[2];
-		const paramsText = match[3];
 		const callStart = match.index;
+		const openParenOffset = callStart + match[0].length - 1; // Position of '('
 
 		// Check if this looks like a file path
 		const charBefore = callStart > 0 ? text[callStart - 1] : ' ';
@@ -690,25 +788,29 @@ async function validateDocument(document: vscode.TextDocument) {
 			continue;
 		}
 
-		// Parse the parameters in the call
+		// Get the parameters text, respecting nested parentheses
+		const paramsText = findMatchingParentheses(text, openParenOffset);
+		if (!paramsText) {
+			continue; // Malformed call
+		}
+
+		// Parse the parameters in the call - only top-level parameters for this macro
 		const validParamNames = new Set(macro.params.map(p => p.name));
 
-		// Split parameters by comma, but respect nested parentheses
-		const paramMatches = paramsText.matchAll(/(\w+)\s*=/g);
+		// Extract only top-level parameters (not from nested calls)
+		const topLevelParams = extractTopLevelParams(paramsText);
 
-		for (const paramMatch of paramMatches) {
-			const paramName = paramMatch[1];
-
-			if (!validParamNames.has(paramName)) {
+		for (const param of topLevelParams) {
+			if (!validParamNames.has(param.name)) {
 				// Calculate the position of this parameter
-				const paramOffset = callStart + match[0].indexOf(paramsText) + paramMatch.index!;
+				const paramOffset = openParenOffset + 1 + param.offset;
 				const startPos = document.positionAt(paramOffset);
-				const endPos = document.positionAt(paramOffset + paramName.length);
+				const endPos = document.positionAt(paramOffset + param.name.length);
 				const range = new vscode.Range(startPos, endPos);
 
 				const diagnostic = new vscode.Diagnostic(
 					range,
-					`Unknown parameter '${paramName}' for macro '${macroName}'. Available parameters: ${Array.from(validParamNames).join(', ')}`,
+					`Unknown parameter '${param.name}' for macro '${macroName}'. Available parameters: ${Array.from(validParamNames).join(', ')}`,
 					vscode.DiagnosticSeverity.Error
 				);
 				diagnostic.source = 'njk-intellisense';

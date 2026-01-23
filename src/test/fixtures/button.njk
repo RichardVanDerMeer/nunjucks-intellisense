@@ -1,0 +1,11 @@
+{#
+ * Button component
+ * @param {string} text - Button text
+ * @param {string} variant - Button style variant
+ * @param {boolean} disabled - Whether button is disabled
+ #}
+{%- macro button(text, variant = "primary", disabled = false) -%}
+	<button class="btn btn--{{ variant }}" {% if disabled %}disabled{% endif %}>
+		{{ text }}
+	</button>
+{%- endmacro -%}

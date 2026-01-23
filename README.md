@@ -31,6 +31,7 @@ Intelligent code completion, validation, and navigation for Nunjucks macros in `
 ### ✅ Validation & Diagnostics
 
 - Error highlighting for unknown/invalid parameters
+- **Nested macro support** - Validates parameters even in deeply nested macro calls
 - Unused import detection (grayed out with info message)
 - Real-time validation as you type
 - Problems panel integration
@@ -104,8 +105,29 @@ Import macros using standard Nunjucks syntax:
 
 The extension automatically validates:
 
-- **Unknown parameters** - Red squiggle under invalid parameter names
+- **Unknown parameters** - Red squiggle under invalid parameter names (including nested macro calls)
 - **Unused imports** - Grayed out imports that aren't used
+
+**Example with nested macros:**
+
+```nunjucks
+{% import "./macros/band.njk" as band %}
+{% import "./macros/media.njk" as media %}
+
+{{ band.band(
+    classes = "band--spacing",
+    content = media.image(
+        imageSrc = "/assets/images/photo.jpg",
+        caption = "Photo caption",
+        width = "1280",
+        height = "960",
+        lightbox = false,
+        alt = "Photo description"
+    )
+) }}
+```
+
+The extension validates parameters in both the outer `band.band()` call and the nested `media.image()` call.
 
 Errors appear in the editor and the Problems panel.
 
@@ -128,7 +150,7 @@ This extension works out of the box with no configuration required. It automatic
 
 ## Known Issues
 
-None at this time. Please report issues on [GitHub](https://github.com/your-username/njk-macro-ext/issues).
+None at this time. Please report issues on [GitHub](https://github.com/RichardVanDerMeer/nunjucks-intellisense/issues).
 
 ## Release Notes
 
@@ -146,6 +168,10 @@ Initial release with:
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
+
+## Credits
+
+This extension was built with the assistance of [GitHub Copilot](https://github.com/features/copilot).
 
 ## Development
 

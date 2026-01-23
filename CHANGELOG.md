@@ -2,6 +2,18 @@
 
 All notable changes to the "Nunjucks Macro IntelliSense" extension will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Nested macro support** - Full support for macros called within other macro parameters
+- Comprehensive unit test suite with test fixtures
+- Development workflow documentation
+
+### Fixed
+- Parameter validation now correctly extracts only top-level parameters, ignoring nested macro parameters
+- IntelliSense now correctly identifies which macro call the cursor is inside when working with nested macros
+- Completion suggestions now show the correct macro's parameters based on cursor position in nested calls
+
 ## [1.0.0] - 2026-01-22
 
 ### Added

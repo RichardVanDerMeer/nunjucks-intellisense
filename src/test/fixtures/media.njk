@@ -1,0 +1,24 @@
+{#
+ * Image component with caption
+ * @param {string} imageSrc - Image source URL
+ * @param {string} caption - Image caption
+ * @param {string} width - Image width
+ * @param {string} height - Image height
+ * @param {boolean} link - Whether to wrap in a link
+ * @param {boolean} lightbox - Whether to enable lightbox
+ * @param {string} alt - Alt text for image
+ #}
+{%- macro image(imageSrc, caption = "", width = "auto", height = "auto", link = true, lightbox = true, alt = "") -%}
+	<figure class="media-image">
+		{% if link %}
+			<a href="{{ imageSrc }}">
+			{% endif %}
+			<img src="{{ imageSrc }}" width="{{ width }}" height="{{ height }}" alt="{{ alt }}">
+			{% if link %}
+			</a>
+		{% endif %}
+		{% if caption %}
+			<figcaption>{{ caption }}</figcaption>
+		{% endif %}
+	</figure>
+{%- endmacro -%}

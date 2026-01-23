@@ -3,7 +3,7 @@
 	"displayName": "Nunjucks Macro IntelliSense",
 	"description": "IntelliSense, validation, and navigation for Nunjucks macros with JSDoc-style documentation support",
 	"version": "1.0.0",
-	"publisher": "Richard van der Meer",
+	"publisher": "richardvandermeer",
 	"license": "MIT",
 	"repository": {
 		"type": "git",

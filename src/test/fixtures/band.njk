@@ -1,0 +1,10 @@
+{#
+ * Band/section wrapper component
+ * @param {string} classes - Additional CSS classes
+ * @param {string} content - HTML content to wrap
+ #}
+{%- macro band(classes = "", content = "") -%}
+	<section class="band {{ classes }}">
+		{{ content | safe }}
+	</section>
+{%- endmacro -%}
