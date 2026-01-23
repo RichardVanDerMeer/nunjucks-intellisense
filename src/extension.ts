@@ -785,6 +785,20 @@ async function validateDocument(document: vscode.TextDocument) {
 		const macros = await loadMacrosForImport(targetImport.importPath, document.uri);
 		const macro = macros?.find((m: MacroDoc) => m.name === macroName);
 		if (!macro) {
+			// Macro doesn't exist in the imported file
+			const macroNameStart = callStart + alias.length + 1; // After "alias."
+			const startPos = document.positionAt(macroNameStart);
+			const endPos = document.positionAt(macroNameStart + macroName.length);
+			const range = new vscode.Range(startPos, endPos);
+
+			const availableMacros = macros?.map((m: MacroDoc) => m.name).join(', ') || 'none';
+			const diagnostic = new vscode.Diagnostic(
+				range,
+				`Macro '${macroName}' does not exist in '${targetImport.importPath}'. Available macros: ${availableMacros}`,
+				vscode.DiagnosticSeverity.Error
+			);
+			diagnostic.source = 'njk-intellisense';
+			diagnostics.push(diagnostic);
 			continue;
 		}
 
