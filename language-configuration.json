@@ -1,0 +1,104 @@
+{
+	"comments": {
+		"blockComment": [
+			"{#",
+			"#}"
+		]
+	},
+	"brackets": [
+		[
+			"{",
+			"}"
+		],
+		[
+			"[",
+			"]"
+		],
+		[
+			"(",
+			")"
+		],
+		[
+			"{%",
+			"%}"
+		],
+		[
+			"{{",
+			"}}"
+		]
+	],
+	"autoClosingPairs": [
+		{
+			"open": "{",
+			"close": "}"
+		},
+		{
+			"open": "[",
+			"close": "]"
+		},
+		{
+			"open": "(",
+			"close": ")"
+		},
+		{
+			"open": "\"",
+			"close": "\""
+		},
+		{
+			"open": "'",
+			"close": "'"
+		},
+		{
+			"open": "{%",
+			"close": "%}"
+		},
+		{
+			"open": "{{",
+			"close": "}}"
+		},
+		{
+			"open": "{#",
+			"close": "#}"
+		}
+	],
+	"surroundingPairs": [
+		[
+			"{",
+			"}"
+		],
+		[
+			"[",
+			"]"
+		],
+		[
+			"(",
+			")"
+		],
+		[
+			"\"",
+			"\""
+		],
+		[
+			"'",
+			"'"
+		],
+		[
+			"{%",
+			"%}"
+		],
+		[
+			"{{",
+			"}}"
+		],
+		[
+			"{#",
+			"#}"
+		]
+	],
+	"folding": {
+		"markers": {
+			"start": "^\\s*{%\\s*(block|macro|for|if|call|filter|set|raw|with|autoescape)\\b",
+			"end": "^\\s*{%\\s*end(block|macro|for|if|call|filter|set|raw|with|autoescape)\\b"
+		}
+	}
+}

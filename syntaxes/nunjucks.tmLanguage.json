@@ -1,0 +1,327 @@
+{
+	"$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+	"name": "Nunjucks",
+	"scopeName": "text.html.nunjucks",
+	"fileTypes": [
+		"njk",
+		"nunjucks"
+	],
+	"patterns": [
+		{
+			"include": "#comments"
+		},
+		{
+			"include": "#blocks"
+		},
+		{
+			"include": "#variables"
+		},
+		{
+			"include": "#tags"
+		},
+		{
+			"include": "#html"
+		}
+	],
+	"repository": {
+		"comments": {
+			"patterns": [
+				{
+					"name": "comment.block.nunjucks",
+					"begin": "\\{#",
+					"end": "#\\}",
+					"patterns": [
+						{
+							"name": "meta.tag.jsdoc.nunjucks",
+							"match": "(@param|@macro)\\s+(\\w+)",
+							"captures": {
+								"1": {
+									"name": "storage.type.class.jsdoc"
+								},
+								"2": {
+									"name": "variable.parameter.nunjucks"
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		"blocks": {
+			"patterns": [
+				{
+					"name": "meta.tag.block.nunjucks",
+					"begin": "\\{%[-~]?",
+					"end": "[-~]?%\\}",
+					"beginCaptures": {
+						"0": {
+							"name": "punctuation.definition.tag.begin.nunjucks"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.definition.tag.end.nunjucks"
+						}
+					},
+					"patterns": [
+						{
+							"name": "keyword.control.nunjucks",
+							"match": "\\b(if|elif|else|endif|for|endfor|block|endblock|extends|include|import|from|as|macro|endmacro|call|endcall|filter|endfilter|set|endset|raw|endraw|with|endwith|autoescape|endautoescape)\\b"
+						},
+						{
+							"name": "keyword.operator.nunjucks",
+							"match": "\\b(and|or|not|in|is)\\b"
+						},
+						{
+							"name": "constant.language.nunjucks",
+							"match": "\\b(true|false|none|True|False|None)\\b"
+						},
+						{
+							"name": "string.quoted.double.nunjucks",
+							"begin": "\"",
+							"end": "\"",
+							"patterns": [
+								{
+									"include": "#string-content"
+								}
+							]
+						},
+						{
+							"name": "string.quoted.single.nunjucks",
+							"begin": "'",
+							"end": "'",
+							"patterns": [
+								{
+									"include": "#string-content"
+								}
+							]
+						},
+						{
+							"name": "constant.numeric.nunjucks",
+							"match": "\\b[0-9]+(\\.[0-9]+)?\\b"
+						},
+						{
+							"name": "variable.other.nunjucks",
+							"match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b"
+						},
+						{
+							"name": "keyword.operator.assignment.nunjucks",
+							"match": "="
+						},
+						{
+							"name": "punctuation.separator.nunjucks",
+							"match": "[,|]"
+						}
+					]
+				}
+			]
+		},
+		"variables": {
+			"patterns": [
+				{
+					"name": "meta.tag.variable.nunjucks",
+					"begin": "\\{\\{[-~]?",
+					"end": "[-~]?\\}\\}",
+					"beginCaptures": {
+						"0": {
+							"name": "punctuation.definition.tag.begin.nunjucks"
+						}
+					},
+					"endCaptures": {
+						"0": {
+							"name": "punctuation.definition.tag.end.nunjucks"
+						}
+					},
+					"patterns": [
+						{
+							"name": "meta.function-call.nunjucks",
+							"begin": "([a-zA-Z_][a-zA-Z0-9_]*)\\.([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
+							"end": "\\)",
+							"beginCaptures": {
+								"1": {
+									"name": "variable.other.nunjucks"
+								},
+								"2": {
+									"name": "entity.name.function.nunjucks"
+								}
+							},
+							"patterns": [
+								{
+									"name": "variable.parameter.nunjucks",
+									"match": "([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?==)",
+									"captures": {
+										"1": {
+											"name": "variable.parameter.nunjucks"
+										}
+									}
+								},
+								{
+									"name": "string.quoted.double.nunjucks",
+									"begin": "\"",
+									"end": "\"",
+									"patterns": [
+										{
+											"include": "#string-content"
+										}
+									]
+								},
+								{
+									"name": "string.quoted.single.nunjucks",
+									"begin": "'",
+									"end": "'",
+									"patterns": [
+										{
+											"include": "#string-content"
+										}
+									]
+								},
+								{
+									"name": "constant.numeric.nunjucks",
+									"match": "\\b[0-9]+(\\.[0-9]+)?\\b"
+								},
+								{
+									"name": "constant.language.nunjucks",
+									"match": "\\b(true|false|none|True|False|None)\\b"
+								},
+								{
+									"name": "keyword.operator.nunjucks",
+									"match": "[+\\-*/%]"
+								},
+								{
+									"name": "keyword.operator.assignment.nunjucks",
+									"match": "="
+								},
+								{
+									"name": "punctuation.separator.nunjucks",
+									"match": ","
+								},
+								{
+									"include": "#variables"
+								}
+							]
+						},
+						{
+							"name": "support.function.nunjucks",
+							"match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\s*(?=\\()"
+						},
+						{
+							"name": "variable.other.property.nunjucks",
+							"match": "\\.[a-zA-Z_][a-zA-Z0-9_]*"
+						},
+						{
+							"name": "string.quoted.double.nunjucks",
+							"begin": "\"",
+							"end": "\"",
+							"patterns": [
+								{
+									"include": "#string-content"
+								}
+							]
+						},
+						{
+							"name": "string.quoted.single.nunjucks",
+							"begin": "'",
+							"end": "'",
+							"patterns": [
+								{
+									"include": "#string-content"
+								}
+							]
+						},
+						{
+							"name": "constant.numeric.nunjucks",
+							"match": "\\b[0-9]+(\\.[0-9]+)?\\b"
+						},
+						{
+							"name": "constant.language.nunjucks",
+							"match": "\\b(true|false|none|True|False|None)\\b"
+						},
+						{
+							"name": "keyword.operator.nunjucks",
+							"match": "[+\\-*/%|]"
+						},
+						{
+							"name": "variable.other.nunjucks",
+							"match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\b"
+						}
+					]
+				}
+			]
+		},
+		"tags": {
+			"patterns": [
+				{
+					"name": "meta.tag.inline.nunjucks",
+					"match": "(</?)(\\w+)([^>]*)(>)",
+					"captures": {
+						"1": {
+							"name": "punctuation.definition.tag.begin.html"
+						},
+						"2": {
+							"name": "entity.name.tag.html"
+						},
+						"3": {
+							"patterns": [
+								{
+									"include": "#html-attributes"
+								}
+							]
+						},
+						"4": {
+							"name": "punctuation.definition.tag.end.html"
+						}
+					}
+				}
+			]
+		},
+		"html": {
+			"patterns": [
+				{
+					"include": "text.html.basic"
+				}
+			]
+		},
+		"html-attributes": {
+			"patterns": [
+				{
+					"name": "entity.other.attribute-name.html",
+					"match": "\\b[a-zA-Z\\-:]+\\b(?=\\s*=)"
+				},
+				{
+					"name": "string.quoted.double.html",
+					"begin": "\"",
+					"end": "\"",
+					"patterns": [
+						{
+							"include": "#variables"
+						},
+						{
+							"include": "#string-content"
+						}
+					]
+				},
+				{
+					"name": "string.quoted.single.html",
+					"begin": "'",
+					"end": "'",
+					"patterns": [
+						{
+							"include": "#variables"
+						},
+						{
+							"include": "#string-content"
+						}
+					]
+				}
+			]
+		},
+		"string-content": {
+			"patterns": [
+				{
+					"name": "constant.character.escape.nunjucks",
+					"match": "\\\\."
+				}
+			]
+		}
+	}
+}

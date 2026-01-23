@@ -439,7 +439,7 @@ function extractCallContext(
 
 	// Look for all alias.macroName( patterns before cursor
 	const callMatches = Array.from(searchText.matchAll(/(\w+)\.(\w+)\s*\(/g));
-	
+
 	// Also look for alias.macroName without parenthesis (for hover before typing '(')
 	const nameMatches = Array.from(searchText.matchAll(/(\w+)\.(\w+)/g));
 
@@ -469,17 +469,17 @@ function extractCallContext(
 		const lastMatch = validNameMatches[validNameMatches.length - 1];
 		const macroNameStart = lastMatch.index! + lastMatch[1].length + 1; // After "alias."
 		const macroNameEnd = macroNameStart + lastMatch[2].length;
-		
+
 		// Check if cursor is on this specific macro name
 		if (cursorOffset >= lastMatch.index! && cursorOffset <= macroNameEnd) {
 			const alias = lastMatch[1];
 			const macroName = lastMatch[2];
-			
+
 			// If this macro has a call with parameters, extract them
 			const correspondingCall = validCallMatches.find(
 				call => call.index === lastMatch.index && call[1] === alias && call[2] === macroName
 			);
-			
+
 			if (correspondingCall) {
 				const matchEnd = correspondingCall.index! + correspondingCall[0].length;
 				const openParenOffset = matchEnd - 1;
@@ -488,7 +488,7 @@ function extractCallContext(
 				const usedParams = topLevelParams.map(p => p.name);
 				return { alias, macroName, usedParams };
 			}
-			
+
 			return { alias, macroName, usedParams: [] };
 		}
 	}
@@ -503,7 +503,7 @@ function extractCallContext(
 		for (const match of validCallMatches) {
 			const matchEnd = match.index! + match[0].length; // Points to char after '('
 			const openParenOffset = matchEnd - 1; // Position of the '('
-			
+
 			// Only consider this call if cursor is after the opening paren
 			if (cursorOffset <= openParenOffset) {
 				continue;

@@ -50,7 +50,15 @@
 				],
 				"extensions": [
 					".njk"
-				]
+				],
+				"configuration": "./language-configuration.json"
+			}
+		],
+		"grammars": [
+			{
+				"language": "njk",
+				"scopeName": "text.html.nunjucks",
+				"path": "./syntaxes/nunjucks.tmLanguage.json"
 			}
 		]
 	},
